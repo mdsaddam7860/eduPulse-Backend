@@ -1,0 +1,264 @@
+@baseUrl = http://localhost:5000
+@api = {{baseUrl}}/api/v1
+@deviceId = 11111111-2222-4333-8444-555555555555
+
+### 1. Health & Public Bootstrap
+GET {{baseUrl}}/health
+
+### Public Config
+GET {{api}}/public/config
+
+### 2. Student Auth (v1.1 with X-Device-Id)
+# @name otpReq
+POST {{api}}/auth/otp/request
+Content-Type: application/json
+
+{
+  "mobile": "+919876543210"
+}
+
+### Verify OTP (Dev fixed OTP: 123456)
+# @name otpVerify
+POST {{api}}/auth/otp/verify
+Content-Type: application/json
+X-Device-Id: {{deviceId}}
+Accept-Language: en
+
+{
+  "requestId": "{{otpReq.response.body.requestId}}",
+  "otp": "123456"
+}
+
+### Password Login
+# @name studentLogin
+POST {{api}}/auth/password/login
+Content-Type: application/json
+X-Device-Id: {{deviceId}}
+
+{
+  "rollNo": "EP-2027-001",
+  "password": "Student@123"
+}
+
+### Refresh Student Token
+POST {{api}}/auth/refresh
+Content-Type: application/json
+X-Device-Id: {{deviceId}}
+
+{
+  "refreshToken": "{{studentLogin.response.body.refreshToken}}"
+}
+
+### 3. Student v1.1 Endpoints
+@studentToken = {{studentLogin.response.body.accessToken}}
+
+GET {{api}}/student/profile
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Update Student Profile (email / language)
+PATCH {{api}}/student/profile
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+Content-Type: application/json
+
+{
+  "language": "en"
+}
+
+### Student Dashboard
+GET {{api}}/student/dashboard
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student Schedule Today
+GET {{api}}/student/schedule/today
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student Schedule Range
+GET {{api}}/student/schedule?from=2026-11-30&to=2026-12-06
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student Attendance Month
+GET {{api}}/student/attendance
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student Progress
+GET {{api}}/student/progress
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student Exams List
+GET {{api}}/student/exams?limit=10
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student Notices
+GET {{api}}/student/notices
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student Fees
+# @name studentFees
+GET {{api}}/student/fees
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Record Focus Session (with pausedSeconds)
+POST {{api}}/student/focus-sessions
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+Idempotency-Key: 6f1b3c9e-2d1a-4c55-9a53-0d6c1f4b7a10
+Content-Type: application/json
+
+{
+  "clientSessionId": "6f1b3c9e-2d1a-4c55-9a53-0d6c1f4b7a10",
+  "startedAt": "2026-11-30T12:00:00.000Z",
+  "completedAt": "2026-11-30T12:28:00.000Z",
+  "focusMinutes": 25,
+  "pausedSeconds": 180,
+  "breakMinutes": 5
+}
+
+### 4. Razorpay Webhook (Dev Mock)
+POST {{api}}/webhooks/razorpay
+Content-Type: application/json
+
+{
+  "event": "payment.captured",
+  "payload": {
+    "payment": {
+      "entity": {
+        "id": "pay_mock_webhook_1",
+        "order_id": "order_mock_test",
+        "method": "upi"
+      }
+    }
+  }
+}
+
+### 5. Admin Auth & Operations
+# @name adminLogin
+POST {{api}}/admin/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@edupulse.in",
+  "password": "Admin@123"
+}
+
+@adminToken = {{adminLogin.response.body.accessToken}}
+
+### Admin Dashboard
+GET {{api}}/admin/dashboard
+Authorization: Bearer {{adminToken}}
+
+### Global Search
+GET {{api}}/admin/search?q=Aarav
+Authorization: Bearer {{adminToken}}
+
+### List Students
+GET {{api}}/admin/students?page=1&limit=10
+Authorization: Bearer {{adminToken}}
+
+### List Enquiries
+GET {{api}}/admin/enquiries
+Authorization: Bearer {{adminToken}}
+
+### List Batches
+GET {{api}}/admin/batches
+Authorization: Bearer {{adminToken}}
+
+### List Exams
+GET {{api}}/admin/exams
+Authorization: Bearer {{adminToken}}
+
+### List Notices
+GET {{api}}/admin/notices
+Authorization: Bearer {{adminToken}}
+
+### 6. Admin Settings & System Health (6 Modules)
+### 1) Branding
+GET {{api}}/admin/settings/branding
+Authorization: Bearer {{adminToken}}
+
+### 2) Auth Settings
+GET {{api}}/admin/settings/auth
+Authorization: Bearer {{adminToken}}
+
+### 3) Payment Settings & Razorpay Test
+GET {{api}}/admin/settings/payments
+Authorization: Bearer {{adminToken}}
+
+### Test Razorpay Connection
+POST {{api}}/admin/settings/payments/razorpay/test
+Authorization: Bearer {{adminToken}}
+
+### 4) System Health (Read-Only)
+GET {{api}}/admin/system/health
+Authorization: Bearer {{adminToken}}
+
+### 5) Communications & SMTP
+GET {{api}}/admin/settings/communications
+Authorization: Bearer {{adminToken}}
+
+### Test SMTP Connection
+POST {{api}}/admin/settings/communications/smtp/test
+Authorization: Bearer {{adminToken}}
+
+### 6) Feature Modules
+GET {{api}}/admin/settings/modules
+Authorization: Bearer {{adminToken}}
+
+
+### 7. v1.3 Extensions (Materials, Videos, Leaves, Doubts, Assignments, Gate QR)
+GET {{api}}/student/materials
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student: Recorded Videos
+GET {{api}}/student/videos
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student: Leave Requests
+GET {{api}}/student/leaves
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student: Doubts
+GET {{api}}/student/doubts
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Student: Assignments
+GET {{api}}/student/assignments
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+
+### Admin: List Study Materials
+GET {{api}}/admin/materials
+Authorization: Bearer {{adminToken}}
+
+### Admin: List Recorded Videos
+GET {{api}}/admin/videos
+Authorization: Bearer {{adminToken}}
+
+### Admin: List Leave Requests
+GET {{api}}/admin/leaves
+Authorization: Bearer {{adminToken}}
+
+### Admin: List Doubts
+GET {{api}}/admin/doubts
+Authorization: Bearer {{adminToken}}
+
+### Admin: List Assignments
+GET {{api}}/admin/assignments
+Authorization: Bearer {{adminToken}}
+
+### Admin: Live Classes Zoom Settings
+GET {{api}}/admin/settings/live-classes
+Authorization: Bearer {{adminToken}}

@@ -1,0 +1,708 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  STAFF
+  FACULTY
+}
+
+enum OtpPurpose {
+  LOGIN
+  PASSWORD_RESET
+  MOBILE_CHANGE
+}
+
+enum DeviceTokenType {
+  FCM
+  APNS
+}
+
+enum DevicePlatform {
+  android
+  ios
+}
+
+enum SessionType {
+  CLASS
+  STUDY_SPRINT
+  TEST
+}
+
+enum SessionStatus {
+  SCHEDULED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum MeetingProvider {
+  ZOOM
+  MEET
+  YOUTUBE_LIVE
+  CUSTOM
+}
+
+enum VideoProvider {
+  YOUTUBE
+  VIMEO
+  S3
+  CUSTOM
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DoubtStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  EXCUSED
+}
+
+enum BadgeIcon {
+  sun
+  flame
+  trophy
+  rocket
+  medal
+}
+
+enum NoticePriority {
+  NORMAL
+  URGENT
+}
+
+enum PaymentMethod {
+  UPI
+  CASH
+  CARD
+  BANK_TRANSFER
+  RAZORPAY
+}
+
+enum PaymentOrderStatus {
+  CREATED
+  PAID
+  FAILED
+}
+
+enum EnquiryStage {
+  NEW
+  CONTACTED
+  DEMO_SCHEDULED
+  CONVERTED
+  LOST
+}
+
+enum RazorpayMode {
+  TEST
+  LIVE
+}
+
+enum CronStatus {
+  IDLE
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+model AdminUser {
+  id                String                 @id @default(cuid())
+  name              String
+  email             String                 @unique
+  passwordHash      String
+  role              AdminRole              @default(STAFF)
+  isActive          Boolean                @default(true)
+  lastLoginAt       DateTime?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  tokens            AdminRefreshToken[]
+  materials         StudyMaterial[]
+  reviewedLeaves    LeaveRequest[]
+  doubtReplies      DoubtReply[]
+  assignments       Assignment[]
+  gradedSubmissions AssignmentSubmission[]
+}
+
+model AdminRefreshToken {
+  id             String    @id @default(cuid())
+  adminId        String
+  admin          AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  tokenHash      String    @unique
+  replacedByHash String?
+  graceUntil     DateTime?
+  revokedAt      DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+
+  @@index([adminId])
+}
+
+model Batch {
+  id           String            @id @default(cuid())
+  name         String            @unique
+  course       String
+  academicYear Int
+  isActive     Boolean           @default(true)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  students     Student[]
+  sessions     ClassSession[]
+  exams        Exam[]
+  notices      Notice[]
+  enquiries    Enquiry[]
+  materials    StudyMaterial[]
+  videos       RecordedLecture[]
+  doubts       DoubtTicket[]
+  assignments  Assignment[]
+}
+
+model Student {
+  id                    String                 @id @default(cuid())
+  name                  String
+  rollNo                String                 @unique
+  batchId               String
+  batch                 Batch                  @relation(fields: [batchId], references: [id])
+  mobile                String                 @unique
+  email                 String?                @unique
+  passwordHash          String
+  avatarUrl             String?
+  guardianName          String
+  language              String                 @default("en")
+  idCardValidTill       DateTime
+  failedLoginAttempts   Int                    @default(0)
+  lockedUntil           DateTime?
+  isActive              Boolean                @default(true)
+  joinedAt              DateTime               @default(now())
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  sessions              StudentSession[]
+  refreshTokens         StudentRefreshToken[]
+  deviceTokens          DeviceToken[]
+  attendance            AttendanceRecord[]
+  focusSessions         FocusSession[]
+  examResults           ExamResult[]
+  badges                StudentBadge[]
+  noticeReads           NoticeRead[]
+  installments          FeeInstallment[]
+  paymentOrders         PaymentOrder[]
+  receipts              FeeReceipt[]
+  leaveRequests         LeaveRequest[]
+  doubts                DoubtTicket[]
+  assignmentSubmissions AssignmentSubmission[]
+
+  @@index([batchId])
+}
+
+model OtpChallenge {
+  id            String     @id @default(cuid())
+  requestId     String     @unique
+  mobile        String
+  pendingMobile String?
+  studentId     String?
+  purpose       OtpPurpose
+  otpHash       String
+  attempts      Int        @default(0)
+  maxAttempts   Int        @default(5)
+  verifiedAt    DateTime?
+  expiresAt     DateTime
+  createdAt     DateTime   @default(now())
+
+  @@index([mobile, createdAt])
+}
+
+model StudentSession {
+  id            String                @id @default(cuid())
+  studentId     String
+  student       Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  deviceId      String
+  isRevoked     Boolean               @default(false)
+  revokedAt     DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  refreshTokens StudentRefreshToken[]
+  deviceTokens  DeviceToken[]
+
+  @@index([studentId, isRevoked])
+  @@index([studentId, deviceId])
+}
+
+model StudentRefreshToken {
+  id             String         @id @default(cuid())
+  sessionId      String
+  session        StudentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  tokenHash      String         @unique
+  replacedByHash String?
+  graceUntil     DateTime?
+  revokedAt      DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime       @default(now())
+
+  @@index([studentId])
+  @@index([sessionId])
+}
+
+model DeviceToken {
+  id         String          @id @default(cuid())
+  studentId  String
+  student    Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sessionId  String?
+  session    StudentSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  token      String          @unique
+  tokenType  DeviceTokenType
+  platform   DevicePlatform
+  appVersion String
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([studentId])
+  @@index([sessionId])
+}
+
+model ClassSession {
+  id                String             @id @default(cuid())
+  batchId           String
+  batch             Batch              @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  type              SessionType
+  subject           String
+  topic             String
+  room              String?
+  faculty           String?
+  startTime         DateTime
+  endTime           DateTime
+  status            SessionStatus      @default(SCHEDULED)
+  meetingUrl        String?
+  meetingProvider   MeetingProvider?
+  externalMeetingId String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  attendance        AttendanceRecord[]
+
+  @@index([batchId, startTime])
+}
+
+model AttendanceRecord {
+  id         String           @id @default(cuid())
+  sessionId  String
+  session    ClassSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId  String
+  student    Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status     AttendanceStatus
+  markedById String?
+  markedAt   DateTime         @default(now())
+
+  @@unique([sessionId, studentId])
+  @@index([studentId, markedAt])
+}
+
+model FocusSession {
+  id                  String   @id @default(cuid())
+  studentId           String
+  student             Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  clientSessionId     String
+  startedAt           DateTime
+  completedAt         DateTime
+  focusMinutes        Int
+  pausedSeconds       Int      @default(0)
+  breakMinutes        Int      @default(0)
+  countedTowardStreak Boolean  @default(false)
+  streakDate          String
+  createdAt           DateTime @default(now())
+
+  @@unique([studentId, clientSessionId])
+  @@index([studentId, completedAt])
+  @@index([studentId, streakDate])
+}
+
+model Exam {
+  id          String       @id @default(cuid())
+  batchId     String
+  batch       Batch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  title       String
+  subject     String
+  date        DateTime
+  maxScore    Int
+  isPublished Boolean      @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  results     ExamResult[]
+
+  @@index([batchId, date])
+}
+
+model ExamResult {
+  id         String              @id @default(cuid())
+  examId     String
+  exam       Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId  String
+  student    Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  score      Float
+  maxScore   Float
+  percentage Float
+  batchRank  Int?
+  batchSize  Int?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+  sections   ExamSectionResult[]
+
+  @@unique([examId, studentId])
+  @@index([studentId])
+}
+
+model ExamSectionResult {
+  id           String     @id @default(cuid())
+  examResultId String
+  examResult   ExamResult @relation(fields: [examResultId], references: [id], onDelete: Cascade)
+  subject      String
+  score        Float
+  maxScore     Float
+  correct      Int        @default(0)
+  incorrect    Int        @default(0)
+  unattempted  Int        @default(0)
+
+  @@index([examResultId])
+}
+
+model BadgeDefinition {
+  id          String         @id @default(cuid())
+  code        String         @unique
+  title       String
+  description String
+  icon        BadgeIcon
+  ruleType    String
+  threshold   Int            @default(0)
+  createdAt   DateTime       @default(now())
+  unlocks     StudentBadge[]
+}
+
+model StudentBadge {
+  id          String          @id @default(cuid())
+  studentId   String
+  student     Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  badgeId     String
+  badge       BadgeDefinition @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  unlockedAt  DateTime        @default(now())
+  awardedById String?
+
+  @@unique([studentId, badgeId])
+  @@index([studentId])
+}
+
+model Notice {
+  id          String         @id @default(cuid())
+  title       String
+  body        String
+  category    String
+  priority    NoticePriority @default(NORMAL)
+  batchId     String?
+  batch       Batch?         @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  publishedAt DateTime       @default(now())
+  createdById String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  reads       NoticeRead[]
+
+  @@index([publishedAt])
+}
+
+model NoticeRead {
+  id        String   @id @default(cuid())
+  noticeId  String
+  notice    Notice   @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  readAt    DateTime @default(now())
+
+  @@unique([noticeId, studentId])
+  @@index([studentId])
+}
+
+model FeeInstallment {
+  id            String         @id @default(cuid())
+  studentId     String
+  student       Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title         String
+  amountPaise   Int
+  dueDate       DateTime
+  paidAt        DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  paymentOrders PaymentOrder[]
+  receipt       FeeReceipt?
+
+  @@index([studentId, dueDate])
+}
+
+model PaymentOrder {
+  id              String             @id @default(cuid())
+  installmentId   String
+  installment     FeeInstallment     @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+  studentId       String
+  student         Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  razorpayOrderId String             @unique
+  amountPaise     Int
+  currency        String             @default("INR")
+  status          PaymentOrderStatus @default(CREATED)
+  isMock          Boolean            @default(false)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([installmentId, status])
+  @@index([studentId])
+}
+
+model FeeReceipt {
+  id            String         @id @default(cuid())
+  number        String         @unique
+  installmentId String         @unique
+  installment   FeeInstallment @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  amountPaise   Int
+  paidAt        DateTime       @default(now())
+  method        PaymentMethod
+  paymentId     String
+  createdAt     DateTime       @default(now())
+
+  @@index([studentId, paidAt])
+}
+
+model SequenceCounter {
+  key   String @id
+  value Int    @default(0)
+}
+
+model Enquiry {
+  id                 String       @id @default(cuid())
+  studentName        String
+  mobile             String
+  email              String?
+  guardianName       String
+  courseInterest     String
+  batchId            String?
+  batch              Batch?       @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  stage              EnquiryStage @default(NEW)
+  notes              String?
+  convertedStudentId String?
+  assignedToId       String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@index([stage, createdAt])
+}
+
+model StudyMaterial {
+  id                String    @id @default(cuid())
+  title             String
+  subject           String
+  topic             String?
+  batchId           String?
+  batch             Batch?    @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  fileName          String
+  mimeType          String    @default("application/pdf")
+  fileSizeBytes     Int
+  storageKey        String
+  uploadedByAdminId String
+  uploadedBy        AdminUser @relation(fields: [uploadedByAdminId], references: [id])
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([batchId])
+  @@index([subject])
+  @@index([createdAt])
+}
+
+model RecordedLecture {
+  id              String        @id @default(cuid())
+  batchId         String?
+  batch           Batch?        @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  subject         String
+  topic           String?
+  title           String
+  videoProvider   VideoProvider @default(YOUTUBE)
+  videoUrl        String
+  thumbnailUrl    String?
+  durationSeconds Int?
+  isPublished     Boolean       @default(true)
+  publishedAt     DateTime      @default(now())
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([batchId, publishedAt])
+  @@index([subject])
+}
+
+model LeaveRequest {
+  id           String      @id @default(cuid())
+  studentId    String
+  student      Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fromDate     DateTime
+  toDate       DateTime
+  reason       String
+  status       LeaveStatus @default(PENDING)
+  adminRemark  String?
+  reviewedById String?
+  reviewedBy   AdminUser?  @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([studentId, status])
+  @@index([status, createdAt])
+}
+
+model DoubtTicket {
+  id            String       @id @default(cuid())
+  studentId     String
+  student       Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  batchId       String
+  batch         Batch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  subject       String
+  title         String
+  description   String
+  attachmentUrl String?
+  status        DoubtStatus  @default(OPEN)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  replies       DoubtReply[]
+
+  @@index([studentId, status])
+  @@index([batchId, status])
+}
+
+model DoubtReply {
+  id        String      @id @default(cuid())
+  ticketId  String
+  ticket    DoubtTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  studentId String?
+  adminId   String?
+  admin     AdminUser?  @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  message   String
+  createdAt DateTime    @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+model Assignment {
+  id                String                 @id @default(cuid())
+  batchId           String?
+  batch             Batch?                 @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  subject           String
+  title             String
+  description       String
+  attachmentUrl     String?
+  dueDate           DateTime
+  maxScore          Int?
+  createdByAdminId  String
+  createdBy         AdminUser              @relation(fields: [createdByAdminId], references: [id])
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  submissions       AssignmentSubmission[]
+
+  @@index([batchId, dueDate])
+}
+
+model AssignmentSubmission {
+  id            String     @id @default(cuid())
+  assignmentId  String
+  assignment    Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fileUrl       String
+  fileName      String
+  notes         String?
+  score         Int?
+  feedback      String?
+  gradedById    String?
+  gradedBy      AdminUser? @relation(fields: [gradedById], references: [id], onDelete: SetNull)
+  submittedAt   DateTime   @default(now())
+  gradedAt      DateTime?
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+}
+
+model SystemSettings {
+  id                        String       @id @default("default")
+  // Branding
+  instituteName             String       @default("EduPulse Academy")
+  instituteAddress          String       @default("")
+  institutePhone            String       @default("")
+  instituteEmail            String       @default("")
+  instituteGstin            String       @default("")
+  lightLogoUrl              String?
+  darkLogoUrl               String?
+  primaryBrandColor         String       @default("#2563EB")
+  customDomain              String?
+  domainVerified            Boolean      @default(false)
+  // Auth
+  googleLoginEnabled        Boolean      @default(false)
+  appleLoginEnabled         Boolean      @default(false)
+  phoneOtpEnabled           Boolean      @default(true)
+  firebaseApiKeyEnc         String?
+  firebaseProjectIdEnc      String?
+  googleClientIdEnc         String?
+  appleClientIdEnc          String?
+  // Payments
+  razorpayMode              RazorpayMode @default(TEST)
+  razorpayKeyIdEnc          String?
+  razorpayKeySecretEnc      String?
+  razorpayWebhookSecretEnc  String?
+  // Live Classes (Zoom)
+  zoomAccountIdEnc          String?
+  zoomClientIdEnc           String?
+  zoomClientSecretEnc       String?
+  // Communications
+  smtpHost                  String?
+  smtpPort                  Int?         @default(587)
+  smtpSecure                Boolean      @default(false)
+  smtpUser                  String?
+  smtpPassEnc               String?
+  smtpFromEmail             String?
+  whatsappEnabled           Boolean      @default(false)
+  whatsappPhoneNumberId     String?
+  whatsappBusinessAccountId String?
+  whatsappAccessTokenEnc    String?
+  smsProvider               String       @default("CONSOLE")
+  smsSenderId               String?
+  smsTemplateId             String?
+  smsApiKeyEnc              String?
+  // Modules
+  onlineExamsEnabled        Boolean      @default(true)
+  liveClassesZoomEnabled    Boolean      @default(false)
+  transportModuleEnabled    Boolean      @default(false)
+  focusModeEnabled          Boolean      @default(true)
+  gamifiedBadgesEnabled     Boolean      @default(true)
+  whatsappRemindersEnabled  Boolean      @default(false)
+  weeklyFocusGoalMinutes    Int          @default(600)
+  updatedAt                 DateTime     @updatedAt
+}
+
+model CronJobRun {
+  jobName        String     @id
+  schedule       String
+  status         CronStatus @default(IDLE)
+  lastRunAt      DateTime?
+  nextRunAt      DateTime?
+  lastDurationMs Int?
+  lastError      String?
+  updatedAt      DateTime   @updatedAt
+}

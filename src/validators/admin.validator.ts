@@ -100,8 +100,13 @@ export const createSessionSchema = z.object({
   faculty: z.string().trim().max(120).nullable().optional(),
   startTime: z.string().datetime({ offset: true }),
   endTime: z.string().datetime({ offset: true }),
-  status: z.enum(['SCHEDULED', 'CANCELLED', 'RESCHEDULED']).optional().default('SCHEDULED'),
-  meetingUrl: z.string().url().nullable().optional(),
+  status: z
+    .enum(['SCHEDULED', 'LIVE', 'CANCELLED', 'RESCHEDULED'])
+    .optional()
+    .default('SCHEDULED')
+    .transform((v) => (v === 'LIVE' ? 'SCHEDULED' : v)),
+  meetingUrl: z
+    .preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().url().nullable().optional()),
   meetingProvider: z.enum(['ZOOM', 'MEET', 'YOUTUBE_LIVE', 'CUSTOM']).nullable().optional(),
   autoCreateZoom: z.boolean().optional().default(false),
 });

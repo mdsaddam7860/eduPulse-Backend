@@ -101,7 +101,7 @@ export const createSessionSchema = z.object({
   startTime: z.string().datetime({ offset: true }),
   endTime: z.string().datetime({ offset: true }),
   status: z
-    .enum(['SCHEDULED', 'LIVE', 'CANCELLED', 'RESCHEDULED'])
+    .enum(['SCHEDULED', 'LIVE', 'ONGOING', 'COMPLETED', 'CANCELLED', 'RESCHEDULED'])
     .optional()
     .default('SCHEDULED')
     .transform((v) => (v === 'LIVE' ? 'SCHEDULED' : v)),

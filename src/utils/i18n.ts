@@ -40,6 +40,42 @@ const messages: Record<string, Record<Lang, string>> = {
     en: 'Only valid PDF files are supported.',
     hi: 'केवल मान्य PDF फ़ाइलें समर्थित हैं।',
   },
+  NOT_ENROLLED: {
+    en: 'You are not enrolled in the batch for this live session.',
+    hi: 'आप इस लाइव सत्र के बैच में नामांकित नहीं हैं।',
+  },
+  MEETING_CANCELLED: {
+    en: 'This live class has been cancelled or is offline.',
+    hi: 'यह लाइव क्लास रद्द कर दी गई है या ऑफ़लाइन है।',
+  },
+  MEETING_NOT_ACTIVE: {
+    en: 'This live class is not open for joining yet.',
+    hi: 'यह लाइव क्लास अभी जुड़ने के लिए खुली नहीं है।',
+  },
+  ZOOM_AUTH_FAILED: {
+    en: 'Zoom authentication failed. Please check Zoom S2S credentials.',
+    hi: 'ज़ूम प्रमाणीकरण विफल रहा।',
+  },
+  ZOOM_MISSING_SCOPE: {
+    en: 'Zoom app is missing required meeting permissions.',
+    hi: 'ज़ूम ऐप में आवश्यक अनुमतियाँ नहीं हैं।',
+  },
+  ZOOM_HOST_NOT_FOUND: {
+    en: 'Zoom host user or meeting was not found.',
+    hi: 'ज़ूम होस्ट या मीटिंग नहीं मिली।',
+  },
+  ZOOM_RATE_LIMITED: {
+    en: 'Zoom rate limit exceeded. Please try again shortly.',
+    hi: 'ज़ूम दर सीमा पार हो गई। कृपया थोड़ी देर बाद प्रयास करें।',
+  },
+  ZOOM_API_ERROR: {
+    en: 'Unable to communicate with Zoom right now.',
+    hi: 'अभी ज़ूम से संपर्क नहीं हो सका।',
+  },
+  INVALID_ZOOM_URL: {
+    en: 'Invalid Zoom meeting URL. Could not parse meeting number.',
+    hi: 'अमान्य ज़ूम मीटिंग URL।',
+  },
   QR_INVALID: {
     en: 'Invalid or tampered ID card QR code.',
     hi: 'अमान्य या छेड़छाड़ किया गया आईडी कार्ड QR कोड।',

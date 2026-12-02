@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { handleRazorpayWebhook } from '../services/student.service.js';
+import { zoomWebhook } from '../controllers/zoomLive.controller.js';
 
 export const webhookRouter = Router();
 
@@ -13,3 +14,5 @@ webhookRouter.post('/', async (req, res, next) => {
     next(err);
   }
 });
+
+webhookRouter.post('/zoom', zoomWebhook);

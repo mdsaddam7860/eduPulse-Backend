@@ -5,8 +5,8 @@ import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { dispatchEmailAndWhatsapp } from '../providers/comms.provider.js';
 import { sendPushToStudents } from '../providers/push.provider.js';
-import { createZoomMeeting } from '../providers/zoom.provider.js';
-import { randomToken, sha256, signQrPayload } from '../utils/crypto.js';
+import { createZoomMeeting, deleteZoomMeeting, parseZoomUrl, updateZoomMeeting } from '../providers/zoom.provider.js';
+import { encryptSecret, randomToken, sha256, signQrPayload } from '../utils/crypto.js';
 import { AppError } from '../utils/errors.js';
 import { Lang } from '../utils/i18n.js';
 import { nextReceiptNumber, nextRollNumber } from '../utils/sequences.js';
@@ -408,12 +408,12 @@ export async function listStudents(params: { batchId?: string; q?: string; page?
     ...(params.batchId ? { batchId: params.batchId } : {}),
     ...(params.q
       ? {
-        OR: [
-          { name: { contains: params.q, mode: 'insensitive' as const } },
-          { rollNo: { contains: params.q, mode: 'insensitive' as const } },
-          { mobile: { contains: params.q } },
-        ],
-      }
+          OR: [
+            { name: { contains: params.q, mode: 'insensitive' as const } },
+            { rollNo: { contains: params.q, mode: 'insensitive' as const } },
+            { mobile: { contains: params.q } },
+          ],
+        }
       : {}),
   };
 
@@ -738,11 +738,11 @@ export async function listSessions(params: { batchId?: string; from?: string; to
       ...(params.batchId ? { batchId: params.batchId } : {}),
       ...(params.from || params.to
         ? {
-          startTime: {
-            ...(params.from ? { gte: istDayRange(params.from).start } : {}),
-            ...(params.to ? { lte: istDayRange(params.to).end } : {}),
-          },
-        }
+            startTime: {
+              ...(params.from ? { gte: istDayRange(params.from).start } : {}),
+              ...(params.to ? { lte: istDayRange(params.to).end } : {}),
+            },
+          }
         : {}),
     },
     include: { batch: { select: { name: true } } },
@@ -769,19 +769,38 @@ export async function createSession(input: {
   const endTime = new Date(input.endTime);
   let meetingUrl = rest.meetingUrl ?? null;
   let meetingProvider = rest.meetingProvider ?? null;
+  let meetingNumber: string | null = null;
+  let meetingPasscode: string | null = null;
+  let zoomMeetingUuid: string | null = null;
   let externalMeetingId: string | null = null;
 
-  if (!meetingUrl && autoCreateZoom) {
-    const zoom = await createZoomMeeting({
-      topic: `${input.subject}: ${input.topic}`,
-      startTime,
-      endTime,
-    });
-    if (zoom) {
-      meetingUrl = zoom.meetingUrl;
-      meetingProvider = 'ZOOM';
-      externalMeetingId = zoom.externalMeetingId;
+  if (rest.status !== 'CANCELLED') {
+    if (!meetingUrl && autoCreateZoom) {
+      const zoom = await createZoomMeeting({
+        topic: `${input.subject}: ${input.topic}`,
+        startTime,
+        endTime,
+      });
+      if (zoom) {
+        meetingUrl = zoom.meetingUrl;
+        meetingProvider = 'ZOOM';
+        meetingNumber = zoom.meetingNumber;
+        meetingPasscode = zoom.passcode ? encryptSecret(zoom.passcode) : null;
+        zoomMeetingUuid = zoom.uuid;
+        externalMeetingId = zoom.externalMeetingId;
+      }
+    } else if (meetingUrl) {
+      const parsed = parseZoomUrl(meetingUrl);
+      if (parsed) {
+        meetingProvider = meetingProvider ?? 'ZOOM';
+        meetingNumber = parsed.meetingNumber;
+        meetingPasscode = parsed.passcode ? encryptSecret(parsed.passcode) : null;
+        externalMeetingId = parsed.meetingNumber;
+      }
     }
+  } else {
+    meetingUrl = null;
+    meetingProvider = null;
   }
 
   return prisma.classSession.create({
@@ -791,6 +810,9 @@ export async function createSession(input: {
       endTime,
       meetingUrl,
       meetingProvider,
+      meetingNumber,
+      meetingPasscode,
+      zoomMeetingUuid,
       externalMeetingId,
     },
   });
@@ -801,9 +823,23 @@ export async function updateSession(id: string, input: Record<string, unknown>) 
   if (typeof data.startTime === 'string') data.startTime = new Date(data.startTime);
   if (typeof data.endTime === 'string') data.endTime = new Date(data.endTime);
 
-  if (autoCreateZoom === true && !data.meetingUrl) {
-    const existing = await prisma.classSession.findUnique({ where: { id } });
-    if (!existing) throw new AppError(404, 'NOT_FOUND');
+  const existing = await prisma.classSession.findUnique({ where: { id } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND');
+
+  const isCancellingOrOffline =
+    data.status === 'CANCELLED' || data.meetingProvider === null || data.meetingUrl === null;
+
+  if (isCancellingOrOffline) {
+    if (existing.meetingNumber) {
+      await deleteZoomMeeting(existing.meetingNumber);
+    }
+    data.meetingUrl = null;
+    data.meetingProvider = null;
+    data.meetingNumber = null;
+    data.meetingPasscode = null;
+    data.zoomMeetingUuid = null;
+    data.externalMeetingId = null;
+  } else if (autoCreateZoom === true && !data.meetingUrl && !existing.meetingNumber) {
     const startTime = (data.startTime as Date | undefined) ?? existing.startTime;
     const endTime = (data.endTime as Date | undefined) ?? existing.endTime;
     const subject = (data.subject as string | undefined) ?? existing.subject;
@@ -816,8 +852,29 @@ export async function updateSession(id: string, input: Record<string, unknown>) 
     if (zoom) {
       data.meetingUrl = zoom.meetingUrl;
       data.meetingProvider = 'ZOOM';
+      data.meetingNumber = zoom.meetingNumber;
+      data.meetingPasscode = zoom.passcode ? encryptSecret(zoom.passcode) : null;
+      data.zoomMeetingUuid = zoom.uuid;
       data.externalMeetingId = zoom.externalMeetingId;
     }
+  } else if (typeof data.meetingUrl === 'string') {
+    const parsed = parseZoomUrl(data.meetingUrl);
+    if (parsed) {
+      data.meetingProvider = data.meetingProvider ?? 'ZOOM';
+      data.meetingNumber = parsed.meetingNumber;
+      data.meetingPasscode = parsed.passcode ? encryptSecret(parsed.passcode) : null;
+      data.externalMeetingId = parsed.meetingNumber;
+    }
+  } else if (existing.meetingNumber && (data.startTime || data.endTime || data.subject || data.topic)) {
+    const startTime = (data.startTime as Date | undefined) ?? existing.startTime;
+    const endTime = (data.endTime as Date | undefined) ?? existing.endTime;
+    const subject = (data.subject as string | undefined) ?? existing.subject;
+    const topic = (data.topic as string | undefined) ?? existing.topic;
+    await updateZoomMeeting(existing.meetingNumber, {
+      topic: `${subject}: ${topic}`,
+      startTime,
+      endTime,
+    }).catch(() => {});
   }
 
   return prisma.classSession.update({ where: { id }, data });
@@ -833,13 +890,13 @@ export async function getAttendanceAdmin(params: { batchId?: string; date?: stri
       ...(params.sessionId ? { sessionId: params.sessionId } : {}),
       ...(params.batchId || params.date
         ? {
-          session: {
-            ...(params.batchId ? { batchId: params.batchId } : {}),
-            ...(params.date
-              ? { startTime: { gte: istDayRange(params.date).start, lte: istDayRange(params.date).end } }
-              : {}),
-          },
-        }
+            session: {
+              ...(params.batchId ? { batchId: params.batchId } : {}),
+              ...(params.date
+                ? { startTime: { gte: istDayRange(params.date).start, lte: istDayRange(params.date).end } }
+                : {}),
+            },
+          }
         : {}),
     },
     include: {

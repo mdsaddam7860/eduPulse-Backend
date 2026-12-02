@@ -50,6 +50,14 @@ const envSchema = z.object({
   FIREBASE_CLIENT_EMAIL: z.string().optional().default(''),
   FIREBASE_PRIVATE_KEY: z.string().optional().default(''),
 
+  ZOOM_ACCOUNT_ID: z.string().optional().default(''),
+  ZOOM_CLIENT_ID: z.string().optional().default(''),
+  ZOOM_CLIENT_SECRET: z.string().optional().default(''),
+  ZOOM_HOST_USER_ID: z.string().optional().default('me'),
+  ZOOM_SDK_KEY: z.string().optional().default(''),
+  ZOOM_SDK_SECRET: z.string().optional().default(''),
+  ZOOM_WEBHOOK_SECRET_TOKEN: z.string().optional().default(''),
+
   INSTITUTE_NAME: z.string().default('EduPulse Academy'),
   INSTITUTE_ADDRESS: z.string().default('Boring Road, Patna, Bihar 800001'),
   INSTITUTE_PHONE: z.string().default('+91 612 250 1234'),

@@ -47,3 +47,12 @@ export const apiLimiter = rateLimit({
   legacyHeaders: false,
   handler: limitHandler,
 });
+
+export const liveJoinLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => `${req.studentAuth?.studentId ?? 'anon'}:${req.ip}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: limitHandler,
+});

@@ -221,8 +221,8 @@ export async function getStudentDashboard(studentId: string) {
           startTime: formatIstIso(nextSession.startTime),
           endTime: formatIstIso(nextSession.endTime),
           status: nextSession.status,
-          meetingUrl: nextSession.status === 'CANCELLED' ? null : nextSession.meetingUrl,
-          meetingProvider: nextSession.status === 'CANCELLED' ? null : nextSession.meetingProvider,
+          meetingUrl: nextSession.status === 'CANCELLED' || !nextSession.meetingProvider ? null : nextSession.meetingUrl,
+          meetingProvider: nextSession.status === 'CANCELLED' || !nextSession.meetingUrl ? null : nextSession.meetingProvider,
         }
       : null,
     urgentNotice: urgentNoticeRow ? { id: urgentNoticeRow.id, title: urgentNoticeRow.title } : null,
@@ -300,8 +300,8 @@ export async function getStudentScheduleRange(studentId: string, from: string, t
         startTime: formatIstIso(s.startTime),
         endTime: formatIstIso(s.endTime),
         status: s.status,
-        meetingUrl: s.status === 'CANCELLED' ? null : s.meetingUrl,
-        meetingProvider: s.status === 'CANCELLED' ? null : s.meetingProvider,
+        meetingUrl: s.status === 'CANCELLED' || !s.meetingProvider ? null : s.meetingUrl,
+        meetingProvider: s.status === 'CANCELLED' || !s.meetingUrl ? null : s.meetingProvider,
       })),
     })),
   };

@@ -3,8 +3,9 @@ import multer from 'multer';
 import * as extrasController from '../controllers/extras.controller.js';
 import * as materialController from '../controllers/material.controller.js';
 import * as studentController from '../controllers/student.controller.js';
+import * as zoomLiveController from '../controllers/zoomLive.controller.js';
 import { requireStudentAuth } from '../middleware/auth.js';
-import { mobileChangeLimiter } from '../middleware/rateLimit.js';
+import { liveJoinLimiter, mobileChangeLimiter } from '../middleware/rateLimit.js';
 import { validate, zIdParam } from '../middleware/validate.js';
 import { AppError } from '../utils/errors.js';
 import {
@@ -13,6 +14,7 @@ import {
   doubtReplySchema,
 } from '../validators/extras.validator.js';
 import { requestMobileOtpSchema, verifyMobileOtpSchema } from '../validators/material.validator.js';
+import { joinTokenSchema } from '../validators/zoom.validator.js';
 import {
   attendanceQuerySchema,
   createOrderSchema,
@@ -64,6 +66,7 @@ studentRouter.delete('/profile/avatar', studentController.deleteAvatar);
 studentRouter.get('/dashboard', studentController.getDashboard);
 studentRouter.get('/schedule/today', studentController.getScheduleToday);
 studentRouter.get('/schedule', validate({ query: scheduleRangeQuerySchema }), studentController.getScheduleRange);
+studentRouter.post('/live/join-token', liveJoinLimiter, validate({ body: joinTokenSchema }), zoomLiveController.getStudentLiveJoinToken);
 studentRouter.get('/attendance', validate({ query: attendanceQuerySchema }), studentController.getAttendance);
 studentRouter.get('/progress', studentController.getProgress);
 studentRouter.get('/exams', validate({ query: examListQuerySchema }), studentController.getExams);

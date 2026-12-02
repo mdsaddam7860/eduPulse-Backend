@@ -24,6 +24,11 @@ const REDACTED_KEYS = new Set([
   'whatsappAccessToken',
   'smsApiKey',
   'firebaseApiKey',
+  'meetingPasscode',
+  'passcode',
+  'sdkJwt',
+  'zoomSdkSecret',
+  'zoomClientSecret',
 ]);
 
 function redactObject(obj: unknown): unknown {

@@ -4,6 +4,7 @@ import * as adminController from '../controllers/admin.controller.js';
 import * as extrasController from '../controllers/extras.controller.js';
 import * as materialController from '../controllers/material.controller.js';
 import * as settingsController from '../controllers/settings.controller.js';
+import * as zoomLiveController from '../controllers/zoomLive.controller.js';
 import { requireAdminAuth, requireAdminRole } from '../middleware/auth.js';
 import { loginLimiter } from '../middleware/rateLimit.js';
 import { validate, zIdParam } from '../middleware/validate.js';
@@ -49,6 +50,7 @@ import {
   verifyQrSchema,
 } from '../validators/extras.validator.js';
 import { createMaterialSchema } from '../validators/material.validator.js';
+import { linkZoomSchema, sessionIdParamSchema } from '../validators/zoom.validator.js';
 import {
   updateAuthSettingsSchema,
   updateBrandingSchema,
@@ -126,6 +128,13 @@ adminRouter.get('/sessions', adminController.listSessions);
 adminRouter.post('/sessions', requireAdminRole('SUPER_ADMIN', 'FACULTY'), validate({ body: createSessionSchema }), adminController.createSession);
 adminRouter.patch('/sessions/:id', requireAdminRole('SUPER_ADMIN', 'FACULTY'), validate({ params: zIdParam, body: updateSessionSchema }), adminController.updateSession);
 adminRouter.delete('/sessions/:id', requireAdminRole('SUPER_ADMIN', 'FACULTY'), validate({ params: zIdParam }), adminController.deleteSession);
+
+// Zoom Live Classes & Integration Status
+adminRouter.post('/live-classes/:sessionId/zoom', requireAdminRole('SUPER_ADMIN', 'FACULTY'), validate({ params: sessionIdParamSchema }), zoomLiveController.createSessionZoom);
+adminRouter.patch('/live-classes/:sessionId/zoom', requireAdminRole('SUPER_ADMIN', 'FACULTY'), validate({ params: sessionIdParamSchema }), zoomLiveController.updateSessionZoom);
+adminRouter.delete('/live-classes/:sessionId/zoom', requireAdminRole('SUPER_ADMIN', 'FACULTY'), validate({ params: sessionIdParamSchema }), zoomLiveController.deleteSessionZoom);
+adminRouter.post('/live-classes/:sessionId/zoom/link', requireAdminRole('SUPER_ADMIN', 'FACULTY'), validate({ params: sessionIdParamSchema, body: linkZoomSchema }), zoomLiveController.linkSessionZoom);
+adminRouter.get('/integrations/zoom/status', zoomLiveController.getZoomIntegrationStatus);
 
 adminRouter.get('/attendance', adminController.getAttendance);
 adminRouter.post('/attendance/bulk', requireAdminRole('SUPER_ADMIN', 'FACULTY'), validate({ body: bulkAttendanceSchema }), adminController.bulkAttendance);

@@ -5,6 +5,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum AdminRole {
@@ -37,6 +38,9 @@ enum SessionType {
 
 enum SessionStatus {
   SCHEDULED
+  LIVE
+  ONGOING
+  COMPLETED
   CANCELLED
   RESCHEDULED
 }
@@ -290,6 +294,9 @@ model ClassSession {
   status            SessionStatus      @default(SCHEDULED)
   meetingUrl        String?
   meetingProvider   MeetingProvider?
+  meetingNumber     String?
+  meetingPasscode   String?
+  zoomMeetingUuid   String?
   externalMeetingId String?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
@@ -705,4 +712,14 @@ model CronJobRun {
   lastDurationMs Int?
   lastError      String?
   updatedAt      DateTime   @updatedAt
+}
+
+model LiveJoinAuditLog {
+  id        String   @id @default(cuid())
+  studentId String
+  sessionId String
+  joinedAt  DateTime @default(now())
+
+  @@index([studentId, joinedAt])
+  @@index([sessionId, joinedAt])
 }

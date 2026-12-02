@@ -262,3 +262,18 @@ Authorization: Bearer {{adminToken}}
 ### Admin: Live Classes Zoom Settings
 GET {{api}}/admin/settings/live-classes
 Authorization: Bearer {{adminToken}}
+
+
+### 8. Zoom Meeting SDK & Integrations
+GET {{api}}/admin/integrations/zoom/status
+Authorization: Bearer {{adminToken}}
+
+### Student: Get In-App Zoom Join Token
+POST {{api}}/student/live/join-token
+Authorization: Bearer {{studentToken}}
+X-Device-Id: {{deviceId}}
+Content-Type: application/json
+
+{
+  "sessionId": "replace-with-session-id"
+}

@@ -47,12 +47,26 @@ async function getS2SCreds(): Promise<ZoomS2SCreds> {
 
 function mapZoomError(err: unknown): AppError {
   if (err instanceof AppError) return err;
-  const axErr = err as AxiosError<{ code?: number; message?: string; reason?: string }>;
+  const axErr = err as AxiosError<{
+    code?: number;
+    message?: string;
+    reason?: string;
+    error_description?: string;
+    error?: string;
+  }>;
   const status = axErr.response?.status;
-  const zoomMsg = axErr.response?.data?.message || axErr.response?.data?.reason || '';
+  const zoomMsg =
+    axErr.response?.data?.message ||
+    axErr.response?.data?.reason ||
+    axErr.response?.data?.error_description ||
+    axErr.response?.data?.error ||
+    '';
 
-  if (status === 401) {
-    return new AppError(401, 'ZOOM_AUTH_FAILED', 'Zoom authentication failed: invalid or expired credentials.');
+  if (status === 401 || (status === 400 && axErr.response?.data?.error)) {
+    return new AppError(401, 'ZOOM_AUTH_FAILED', zoomMsg || 'Zoom authentication failed: invalid or expired credentials.');
+  }
+  if (status === 400) {
+    return new AppError(400, 'ZOOM_API_ERROR', zoomMsg || 'Zoom rejected the meeting request.');
   }
   if (status === 403 || axErr.response?.data?.code === 4711) {
     return new AppError(403, 'ZOOM_MISSING_SCOPE', zoomMsg || 'Zoom app is missing required meeting scopes.');
@@ -63,7 +77,7 @@ function mapZoomError(err: unknown): AppError {
   if (status === 429) {
     return new AppError(429, 'ZOOM_RATE_LIMITED', 'Zoom API rate limit exceeded. Please try again shortly.');
   }
-  return new AppError(502, 'ZOOM_API_ERROR', zoomMsg || 'Zoom API request failed.');
+  return new AppError(502, 'ZOOM_API_ERROR', zoomMsg || axErr.message || 'Zoom API request failed.');
 }
 
 async function withZoomRetry<T>(fn: () => Promise<T>): Promise<T> {

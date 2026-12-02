@@ -111,7 +111,24 @@ export const createSessionSchema = z.object({
   autoCreateZoom: z.boolean().optional().default(false),
 });
 
-export const updateSessionSchema = createSessionSchema.partial();
+export const updateSessionSchema = z.object({
+  batchId: z.string().min(1).optional(),
+  type: z.enum(['CLASS', 'STUDY_SPRINT', 'TEST']).optional(),
+  subject: z.string().trim().min(1).max(100).optional(),
+  topic: z.string().trim().min(1).max(200).optional(),
+  room: z.string().trim().max(80).nullable().optional(),
+  faculty: z.string().trim().max(120).nullable().optional(),
+  startTime: z.string().datetime({ offset: true }).optional(),
+  endTime: z.string().datetime({ offset: true }).optional(),
+  status: z
+    .enum(['SCHEDULED', 'LIVE', 'CANCELLED', 'RESCHEDULED'])
+    .transform((v) => (v === 'LIVE' ? 'SCHEDULED' : v))
+    .optional(),
+  meetingUrl: z
+    .preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().url().nullable().optional()),
+  meetingProvider: z.enum(['ZOOM', 'MEET', 'YOUTUBE_LIVE', 'CUSTOM']).nullable().optional(),
+  autoCreateZoom: z.boolean().optional(),
+});
 
 export const bulkAttendanceSchema = z.object({
   sessionId: z.string().min(1),

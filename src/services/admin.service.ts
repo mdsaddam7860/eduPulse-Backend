@@ -408,12 +408,12 @@ export async function listStudents(params: { batchId?: string; q?: string; page?
     ...(params.batchId ? { batchId: params.batchId } : {}),
     ...(params.q
       ? {
-          OR: [
-            { name: { contains: params.q, mode: 'insensitive' as const } },
-            { rollNo: { contains: params.q, mode: 'insensitive' as const } },
-            { mobile: { contains: params.q } },
-          ],
-        }
+        OR: [
+          { name: { contains: params.q, mode: 'insensitive' as const } },
+          { rollNo: { contains: params.q, mode: 'insensitive' as const } },
+          { mobile: { contains: params.q } },
+        ],
+      }
       : {}),
   };
 
@@ -738,11 +738,11 @@ export async function listSessions(params: { batchId?: string; from?: string; to
       ...(params.batchId ? { batchId: params.batchId } : {}),
       ...(params.from || params.to
         ? {
-            startTime: {
-              ...(params.from ? { gte: istDayRange(params.from).start } : {}),
-              ...(params.to ? { lte: istDayRange(params.to).end } : {}),
-            },
-          }
+          startTime: {
+            ...(params.from ? { gte: istDayRange(params.from).start } : {}),
+            ...(params.to ? { lte: istDayRange(params.to).end } : {}),
+          },
+        }
         : {}),
     },
     include: { batch: { select: { name: true } } },
@@ -797,9 +797,29 @@ export async function createSession(input: {
 }
 
 export async function updateSession(id: string, input: Record<string, unknown>) {
-  const data = { ...input };
+  const { autoCreateZoom, ...data } = input;
   if (typeof data.startTime === 'string') data.startTime = new Date(data.startTime);
   if (typeof data.endTime === 'string') data.endTime = new Date(data.endTime);
+
+  if (autoCreateZoom === true && !data.meetingUrl) {
+    const existing = await prisma.classSession.findUnique({ where: { id } });
+    if (!existing) throw new AppError(404, 'NOT_FOUND');
+    const startTime = (data.startTime as Date | undefined) ?? existing.startTime;
+    const endTime = (data.endTime as Date | undefined) ?? existing.endTime;
+    const subject = (data.subject as string | undefined) ?? existing.subject;
+    const topic = (data.topic as string | undefined) ?? existing.topic;
+    const zoom = await createZoomMeeting({
+      topic: `${subject}: ${topic}`,
+      startTime,
+      endTime,
+    });
+    if (zoom) {
+      data.meetingUrl = zoom.meetingUrl;
+      data.meetingProvider = 'ZOOM';
+      data.externalMeetingId = zoom.externalMeetingId;
+    }
+  }
+
   return prisma.classSession.update({ where: { id }, data });
 }
 
@@ -813,13 +833,13 @@ export async function getAttendanceAdmin(params: { batchId?: string; date?: stri
       ...(params.sessionId ? { sessionId: params.sessionId } : {}),
       ...(params.batchId || params.date
         ? {
-            session: {
-              ...(params.batchId ? { batchId: params.batchId } : {}),
-              ...(params.date
-                ? { startTime: { gte: istDayRange(params.date).start, lte: istDayRange(params.date).end } }
-                : {}),
-            },
-          }
+          session: {
+            ...(params.batchId ? { batchId: params.batchId } : {}),
+            ...(params.date
+              ? { startTime: { gte: istDayRange(params.date).start, lte: istDayRange(params.date).end } }
+              : {}),
+          },
+        }
         : {}),
     },
     include: {

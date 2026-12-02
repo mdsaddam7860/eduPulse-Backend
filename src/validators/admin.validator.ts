@@ -121,7 +121,7 @@ export const updateSessionSchema = z.object({
   startTime: z.string().datetime({ offset: true }).optional(),
   endTime: z.string().datetime({ offset: true }).optional(),
   status: z
-    .enum(['SCHEDULED', 'LIVE', 'CANCELLED', 'RESCHEDULED'])
+    .enum(['SCHEDULED', 'LIVE', 'ONGOING', 'COMPLETED', 'CANCELLED', 'RESCHEDULED'])
     .transform((v) => (v === 'LIVE' ? 'SCHEDULED' : v))
     .optional(),
   meetingUrl: z

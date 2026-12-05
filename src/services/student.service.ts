@@ -102,29 +102,38 @@ export async function updateStudentProfile(
   return getStudentProfile(studentId);
 }
 
+function detectImageType(buf: Buffer): { mime: string; ext: 'jpg' | 'png' | 'webp' } | null {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mime: 'image/jpeg', ext: 'jpg' };
+  }
+  if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { mime: 'image/png', ext: 'png' };
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+  return null;
+}
+
 export async function uploadStudentAvatar(studentId: string, file: Express.Multer.File) {
-  const mime = file.mimetype.toLowerCase();
-  const extMatch = (file.originalname || '').toLowerCase().match(/\.(png|webp|jpe?g)$/);
-  const allowedMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
-  if (!allowedMimes.has(mime) && !(mime === 'application/octet-stream' && extMatch)) {
+  const detected = detectImageType(file.buffer);
+  if (!detected) {
     throw new AppError(422, 'UNSUPPORTED_IMAGE');
   }
-  const resolvedMime =
-    mime === 'image/png' || extMatch?.[1] === 'png'
-      ? 'image/png'
-      : mime === 'image/webp' || extMatch?.[1] === 'webp'
-        ? 'image/webp'
-        : 'image/jpeg';
-  const ext = resolvedMime === 'image/png' ? 'png' : resolvedMime === 'image/webp' ? 'webp' : 'jpg';
+
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     select: { avatarUrl: true },
   });
 
   const uploaded = await storageProvider.upload(
-    `avatars/${studentId}.${ext}`,
+    `avatars/${studentId}.${detected.ext}`,
     file.buffer,
-    resolvedMime,
+    detected.mime,
   );
 
   await prisma.student.update({
@@ -132,7 +141,7 @@ export async function uploadStudentAvatar(studentId: string, file: Express.Multe
     data: { avatarUrl: uploaded.url },
   });
 
-  if (student?.avatarUrl && !student.avatarUrl.includes(`avatars/${studentId}.${ext}`)) {
+  if (student?.avatarUrl && !student.avatarUrl.includes(`avatars/${studentId}.${detected.ext}`)) {
     await storageProvider.deleteByUrl(student.avatarUrl);
   }
 

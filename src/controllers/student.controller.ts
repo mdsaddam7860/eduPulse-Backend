@@ -44,7 +44,11 @@ export async function verifyMobileOtp(req: Request, res: Response, next: NextFun
 
 export async function uploadAvatar(req: Request, res: Response, next: NextFunction) {
   try {
-    if (!req.file) throw new AppError(422, 'UNSUPPORTED_IMAGE');
+    if (!req.file) {
+      throw new AppError(422, 'UNSUPPORTED_IMAGE', undefined, [
+        { field: 'file', message: 'No file received in multipart field "file".' },
+      ]);
+    }
     const data = await studentService.uploadStudentAvatar(req.studentAuth!.studentId, req.file);
     res.status(200).json(data);
   } catch (err) {

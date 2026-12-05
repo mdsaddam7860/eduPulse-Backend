@@ -31,7 +31,11 @@ const avatarUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    const ok = ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype);
+    const mime = file.mimetype.toLowerCase();
+    const extOk = /\.(jpe?g|png|webp)$/i.test(file.originalname || '');
+    const ok =
+      ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(mime) ||
+      (mime === 'application/octet-stream' && extOk);
     if (!ok) {
       cb(new AppError(422, 'UNSUPPORTED_IMAGE'));
       return;

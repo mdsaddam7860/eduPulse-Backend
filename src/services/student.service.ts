@@ -103,11 +103,19 @@ export async function updateStudentProfile(
 }
 
 export async function uploadStudentAvatar(studentId: string, file: Express.Multer.File) {
-  const allowedMimes = new Set(['image/jpeg', 'image/png', 'image/webp']);
-  if (!allowedMimes.has(file.mimetype)) {
+  const mime = file.mimetype.toLowerCase();
+  const extMatch = (file.originalname || '').toLowerCase().match(/\.(png|webp|jpe?g)$/);
+  const allowedMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+  if (!allowedMimes.has(mime) && !(mime === 'application/octet-stream' && extMatch)) {
     throw new AppError(422, 'UNSUPPORTED_IMAGE');
   }
-  const ext = file.mimetype === 'image/png' ? 'png' : file.mimetype === 'image/webp' ? 'webp' : 'jpg';
+  const resolvedMime =
+    mime === 'image/png' || extMatch?.[1] === 'png'
+      ? 'image/png'
+      : mime === 'image/webp' || extMatch?.[1] === 'webp'
+        ? 'image/webp'
+        : 'image/jpeg';
+  const ext = resolvedMime === 'image/png' ? 'png' : resolvedMime === 'image/webp' ? 'webp' : 'jpg';
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     select: { avatarUrl: true },
@@ -116,7 +124,7 @@ export async function uploadStudentAvatar(studentId: string, file: Express.Multe
   const uploaded = await storageProvider.upload(
     `avatars/${studentId}.${ext}`,
     file.buffer,
-    file.mimetype,
+    resolvedMime,
   );
 
   await prisma.student.update({
@@ -212,18 +220,18 @@ export async function getStudentDashboard(studentId: string) {
     streak,
     nextClass: nextSession
       ? {
-          id: nextSession.id,
-          type: nextSession.type,
-          subject: nextSession.subject,
-          topic: nextSession.topic,
-          room: nextSession.room,
-          faculty: nextSession.faculty,
-          startTime: formatIstIso(nextSession.startTime),
-          endTime: formatIstIso(nextSession.endTime),
-          status: nextSession.status,
-          meetingUrl: nextSession.status === 'CANCELLED' || !nextSession.meetingProvider ? null : nextSession.meetingUrl,
-          meetingProvider: nextSession.status === 'CANCELLED' || !nextSession.meetingUrl ? null : nextSession.meetingProvider,
-        }
+        id: nextSession.id,
+        type: nextSession.type,
+        subject: nextSession.subject,
+        topic: nextSession.topic,
+        room: nextSession.room,
+        faculty: nextSession.faculty,
+        startTime: formatIstIso(nextSession.startTime),
+        endTime: formatIstIso(nextSession.endTime),
+        status: nextSession.status,
+        meetingUrl: nextSession.status === 'CANCELLED' || !nextSession.meetingProvider ? null : nextSession.meetingUrl,
+        meetingProvider: nextSession.status === 'CANCELLED' || !nextSession.meetingUrl ? null : nextSession.meetingProvider,
+      }
       : null,
     urgentNotice: urgentNoticeRow ? { id: urgentNoticeRow.id, title: urgentNoticeRow.title } : null,
     unreadNoticeCount,
@@ -517,8 +525,8 @@ export async function getStudentExamDetail(studentId: string, examId: string) {
   const batchAverage =
     allBatchResults.length > 0
       ? Number(
-          (allBatchResults.reduce((sum, r) => sum + r.score, 0) / allBatchResults.length).toFixed(1),
-        )
+        (allBatchResults.reduce((sum, r) => sum + r.score, 0) / allBatchResults.length).toFixed(1),
+      )
       : null;
 
   const topperScore =

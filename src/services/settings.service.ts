@@ -191,11 +191,14 @@ export async function testRazorpayConnection() {
       message: 'Razorpay API connection verified.',
     };
   } catch (err) {
+    const msg =
+      (err as { error?: { description?: string } })?.error?.description ||
+      (err instanceof Error ? err.message : 'Razorpay connection failed.');
     return {
       ok: false,
       mode: s.razorpayMode,
       latencyMs: Date.now() - started,
-      message: err instanceof Error ? err.message : 'Razorpay connection failed.',
+      message: msg,
     };
   }
 }

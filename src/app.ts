@@ -30,18 +30,16 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 //   }),
 // );
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Native mobile requests (no Origin header) — always allow
-      if (!origin) return callback(null, true);
-      // Browser requests — reflect any origin during testing
-      return callback(null, true);
-    },
-    credentials: true,
-    exposedHeaders: ['ETag', 'X-Request-Id'],
-  }),
-);
+app.use(cors({
+  origin: true,          // reflect whatever Origin the browser sends
+  credentials: true,     // required if admin panel sends cookies/Authorization
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  exposedHeaders: ['ETag', 'X-Request-Id'],
+  optionsSuccessStatus: 204,
+}));
+
+app.options('*', cors());  // explicitly answer preflight
 app.use(requestContext);
 
 // Raw body for Razorpay webhook signature verification

@@ -408,12 +408,12 @@ export async function listStudents(params: { batchId?: string; q?: string; page?
     ...(params.batchId ? { batchId: params.batchId } : {}),
     ...(params.q
       ? {
-          OR: [
-            { name: { contains: params.q, mode: 'insensitive' as const } },
-            { rollNo: { contains: params.q, mode: 'insensitive' as const } },
-            { mobile: { contains: params.q } },
-          ],
-        }
+        OR: [
+          { name: { contains: params.q, mode: 'insensitive' as const } },
+          { rollNo: { contains: params.q, mode: 'insensitive' as const } },
+          { mobile: { contains: params.q } },
+        ],
+      }
       : {}),
   };
 
@@ -738,11 +738,11 @@ export async function listSessions(params: { batchId?: string; from?: string; to
       ...(params.batchId ? { batchId: params.batchId } : {}),
       ...(params.from || params.to
         ? {
-            startTime: {
-              ...(params.from ? { gte: istDayRange(params.from).start } : {}),
-              ...(params.to ? { lte: istDayRange(params.to).end } : {}),
-            },
-          }
+          startTime: {
+            ...(params.from ? { gte: istDayRange(params.from).start } : {}),
+            ...(params.to ? { lte: istDayRange(params.to).end } : {}),
+          },
+        }
         : {}),
     },
     include: { batch: { select: { name: true } } },
@@ -874,7 +874,7 @@ export async function updateSession(id: string, input: Record<string, unknown>) 
       topic: `${subject}: ${topic}`,
       startTime,
       endTime,
-    }).catch(() => {});
+    }).catch(() => { });
   }
 
   return prisma.classSession.update({ where: { id }, data });
@@ -890,13 +890,13 @@ export async function getAttendanceAdmin(params: { batchId?: string; date?: stri
       ...(params.sessionId ? { sessionId: params.sessionId } : {}),
       ...(params.batchId || params.date
         ? {
-            session: {
-              ...(params.batchId ? { batchId: params.batchId } : {}),
-              ...(params.date
-                ? { startTime: { gte: istDayRange(params.date).start, lte: istDayRange(params.date).end } }
-                : {}),
-            },
-          }
+          session: {
+            ...(params.batchId ? { batchId: params.batchId } : {}),
+            ...(params.date
+              ? { startTime: { gte: istDayRange(params.date).start, lte: istDayRange(params.date).end } }
+              : {}),
+          },
+        }
         : {}),
     },
     include: {
@@ -1284,23 +1284,29 @@ export async function createNoticeAdmin(
   });
 
   if (input.sendPush !== false) {
-    const students = await prisma.student.findMany({
-      where: { isActive: true, ...(input.batchId ? { batchId: input.batchId } : {}) },
-      select: { id: true, email: true, mobile: true, name: true },
-    });
-    await sendPushToStudents(
-      students.map((s) => s.id),
-      () => ({
-        title: notice.title,
-        body: notice.body.slice(0, 140),
-        route: '/notices',
-      }),
-    );
-    await dispatchEmailAndWhatsapp({
-      students,
-      subject: `[${notice.priority}] ${notice.title}`,
-      bodyText: notice.body,
-    });
+    void (async () => {
+      try {
+        const students = await prisma.student.findMany({
+          where: { isActive: true, ...(input.batchId ? { batchId: input.batchId } : {}) },
+          select: { id: true, email: true, mobile: true, name: true },
+        });
+        await sendPushToStudents(
+          students.map((s) => s.id),
+          () => ({
+            title: notice.title,
+            body: notice.body.slice(0, 140),
+            route: '/notices',
+          }),
+        );
+        await dispatchEmailAndWhatsapp({
+          students,
+          subject: `[${notice.priority}] ${notice.title}`,
+          bodyText: notice.body,
+        });
+      } catch (err) {
+        console.error('Notice notification dispatch failed:', err);
+      }
+    })();
   }
 
   return notice;

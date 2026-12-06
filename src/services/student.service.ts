@@ -788,6 +788,14 @@ export async function createFeeOrder(studentId: string, installmentId: string) {
       throw new AppError(409, 'ALREADY_PAID', 'This installment is already paid.');
     }
 
+    const existingReceipt = await prisma.feeReceipt.findUnique({
+      where: { installmentId: installment.id },
+      select: { id: true },
+    });
+    if (existingReceipt) {
+      throw new AppError(409, 'ALREADY_PAID', 'This installment is already paid.');
+    }
+
     // Validate amount BEFORE calling Razorpay
     if (
       typeof installment.amountPaise !== 'number' ||
@@ -796,22 +804,28 @@ export async function createFeeOrder(studentId: string, installmentId: string) {
       throw new AppError(
         422,
         'VALIDATION_ERROR',
-        'Installment amount must be an integer number of paise.'
+        'Installment amount must be an integer number of paise.',
       );
     }
     if (installment.amountPaise < 100) {
       throw new AppError(
         422,
         'VALIDATION_ERROR',
-        'Installment amount must be at least INR 1.00 (100 paise).'
+        'Installment amount must be at least INR 1.00 (100 paise).',
       );
     }
 
     const cfg = await getRazorpayConfig();
 
-    // --- Reuse existing open order ---
+    // --- Reuse existing open order only if mode & amount still match ---
     const existingOrder = await prisma.paymentOrder.findFirst({
-      where: { installmentId, studentId, status: 'CREATED' },
+      where: {
+        installmentId,
+        studentId,
+        status: 'CREATED',
+        isMock: cfg.isMock,
+        amountPaise: installment.amountPaise,
+      },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -842,7 +856,7 @@ export async function createFeeOrder(studentId: string, installmentId: string) {
         const created = await rzp.orders.create({
           amount: installment.amountPaise,
           currency: 'INR',
-          receipt: `ins_${installment.id}`,
+          receipt: `ins_${installment.id}`.slice(0, 40),
           notes: {
             studentId: installment.studentId,
             installmentId: installment.id,
@@ -850,14 +864,10 @@ export async function createFeeOrder(studentId: string, installmentId: string) {
         });
         razorpayOrderId = created.id;
       } catch (error) {
-        // Surface Razorpay failures instead of swallowing them
-        throw new AppError(
-          502,
-          'PAYMENT_GATEWAY_ERROR',
-          error instanceof Error
-            ? `Failed to create Razorpay order: ${error.message}`
-            : 'Failed to create Razorpay order.'
-        );
+        const rzpMsg =
+          (error as { error?: { description?: string } })?.error?.description ||
+          (error instanceof Error ? error.message : 'Failed to create Razorpay order.');
+        throw new AppError(502, 'INTERNAL_ERROR', `Failed to create Razorpay order: ${rzpMsg}`);
       }
     }
 
@@ -888,16 +898,14 @@ export async function createFeeOrder(studentId: string, installmentId: string) {
       },
     };
   } catch (err) {
-    // Preserve intentional AppErrors
     if (err instanceof AppError) throw err;
 
-    // Wrap anything unexpected
     throw new AppError(
       500,
       'INTERNAL_ERROR',
       err instanceof Error
         ? err.message
-        : 'Unexpected error while creating fee order.'
+        : 'Unexpected error while creating fee order.',
     );
   }
 }

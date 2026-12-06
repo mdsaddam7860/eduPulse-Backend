@@ -17,13 +17,26 @@ export const app = express();
 
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+// app.use(
+//   cors({
+//     origin: (origin, callback) => {
+//       // Always allow native mobile requests with no Origin header
+//       if (!origin) return callback(null, true);
+//       if (corsOrigins.includes(origin)) return callback(null, true);
+//       return callback(new Error('Not allowed by CORS'));
+//     },
+//     credentials: true,
+//     exposedHeaders: ['ETag', 'X-Request-Id'],
+//   }),
+// );
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Always allow native mobile requests with no Origin header
+      // Native mobile requests (no Origin header) — always allow
       if (!origin) return callback(null, true);
-      if (corsOrigins.includes(origin)) return callback(null, true);
-      return callback(new Error('Not allowed by CORS'));
+      // Browser requests — reflect any origin during testing
+      return callback(null, true);
     },
     credentials: true,
     exposedHeaders: ['ETag', 'X-Request-Id'],

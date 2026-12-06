@@ -168,8 +168,8 @@ export async function updatePaymentSettings(input: {
 
 export async function testRazorpayConnection() {
   const s = await ensureSettings();
-  const keyId = decryptSecret(s.razorpayKeyIdEnc) || env.RAZORPAY_KEY_ID;
-  const keySecret = decryptSecret(s.razorpayKeySecretEnc) || env.RAZORPAY_KEY_SECRET;
+  const keyId = env.RAZORPAY_KEY_ID;
+  const keySecret = env.RAZORPAY_KEY_SECRET;
   const started = Date.now();
 
   if (env.RAZORPAY_MOCK_MODE || !keyId || !keySecret) {

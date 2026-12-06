@@ -30,14 +30,30 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 //   }),
 // );
 
-app.use(cors({
-  origin: true,          // reflect whatever Origin the browser sends
-  credentials: true,     // required if admin panel sends cookies/Authorization
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-  exposedHeaders: ['ETag', 'X-Request-Id'],
-  optionsSuccessStatus: 204,
-}));
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || origin === 'null') return callback(null, true);
+      if (corsOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Device-Id',
+      'X-App-Version',
+      'X-Platform',
+      'X-Request-Id',
+      'Accept-Language',
+      'Idempotency-Key',
+      'If-None-Match',
+    ],
+    exposedHeaders: ['ETag', 'X-Request-Id'],
+    optionsSuccessStatus: 204,
+  }),
+);
 
 app.options('*', cors());  // explicitly answer preflight
 app.use(requestContext);

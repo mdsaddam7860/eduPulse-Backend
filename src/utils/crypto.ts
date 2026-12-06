@@ -37,17 +37,21 @@ export function encryptSecret(plaintext: string): string {
 
 export function decryptSecret(payload: string | null | undefined): string | null {
   if (!payload) return null;
-  const parts = payload.split(':');
-  if (parts.length !== 3) return null;
-  const [ivHex, tagHex, dataHex] = parts;
-  if (!ivHex || !tagHex || !dataHex) return null;
-  const decipher = crypto.createDecipheriv('aes-256-gcm', ENC_KEY, Buffer.from(ivHex, 'hex'));
-  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(dataHex, 'hex')),
-    decipher.final(),
-  ]);
-  return decrypted.toString('utf8');
+  try {
+    const parts = payload.split(':');
+    if (parts.length !== 3) return null;
+    const [ivHex, tagHex, dataHex] = parts;
+    if (!ivHex || !tagHex || !dataHex) return null;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', ENC_KEY, Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(dataHex, 'hex')),
+      decipher.final(),
+    ]);
+    return decrypted.toString('utf8');
+  } catch {
+    return null;
+  }
 }
 
 export function maskSecretValue(plaintext: string | null | undefined): { isSet: boolean; masked: string | null } {

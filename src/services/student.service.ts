@@ -1024,20 +1024,32 @@ export async function handleRazorpayWebhook(rawBody: Buffer, signature: string |
           notes?: { studentId?: string; installmentId?: string };
         };
       };
+      order?: {
+        entity?: {
+          id?: string;
+          notes?: { studentId?: string; installmentId?: string };
+        };
+      };
     };
   };
 
+  console.log('[RAZORPAY WEBHOOK]', event.event, {
+    orderId: event.payload?.payment?.entity?.order_id ?? event.payload?.order?.entity?.id,
+    paymentId: event.payload?.payment?.entity?.id,
+  });
+
   if (event.event === 'payment.captured' || event.event === 'order.paid') {
-    const entity = event.payload?.payment?.entity;
-    const orderId = entity?.order_id;
-    const paymentId = entity?.id;
-    if (!orderId || !paymentId) return { ok: true };
+    const payEntity = event.payload?.payment?.entity;
+    const ordEntity = event.payload?.order?.entity;
+    const orderId = payEntity?.order_id ?? ordEntity?.id;
+    const paymentId = payEntity?.id ?? `webhook_${orderId}`;
+    if (!orderId) return { ok: true };
 
     const order = await prisma.paymentOrder.findUnique({
       where: { razorpayOrderId: orderId },
     });
-    const studentId = order?.studentId ?? entity?.notes?.studentId;
-    const installmentId = order?.installmentId ?? entity?.notes?.installmentId;
+    const studentId = order?.studentId ?? payEntity?.notes?.studentId ?? ordEntity?.notes?.studentId;
+    const installmentId = order?.installmentId ?? payEntity?.notes?.installmentId ?? ordEntity?.notes?.installmentId;
 
     if (studentId && installmentId) {
       await settleInstallmentPayment({
@@ -1045,7 +1057,12 @@ export async function handleRazorpayWebhook(rawBody: Buffer, signature: string |
         installmentId,
         razorpayOrderId: orderId,
         paymentId,
-        method: entity?.method === 'card' ? 'CARD' : 'UPI',
+        method:
+          payEntity?.method === 'card'
+            ? 'CARD'
+            : payEntity?.method === 'netbanking'
+              ? 'BANK_TRANSFER'
+              : 'UPI',
       });
     }
   }

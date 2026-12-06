@@ -982,7 +982,10 @@ export async function verifyFeePayment(
     }
 
     const rzp = createRazorpayClient(cfg);
-    const payment = await rzp.payments.fetch(input.razorpayPaymentId);
+    let payment = await rzp.payments.fetch(input.razorpayPaymentId);
+    if (payment.status === 'authorized') {
+      payment = await rzp.payments.capture(input.razorpayPaymentId, order.amountPaise, 'INR');
+    }
     if (payment.status !== 'captured') {
       throw new AppError(503, 'PAYMENT_PENDING_CAPTURE');
     }

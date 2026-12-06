@@ -774,26 +774,110 @@ export async function getStudentFees(studentId: string) {
 }
 
 export async function createFeeOrder(studentId: string, installmentId: string) {
-  const installment = await prisma.feeInstallment.findFirst({
-    where: { id: installmentId, studentId },
-    include: { student: true },
-  });
-  if (!installment) throw new AppError(404, 'NOT_FOUND');
-  if (installment.paidAt) throw new AppError(409, 'ALREADY_PAID');
+  try {
+    // --- Load & validate installment ---
+    const installment = await prisma.feeInstallment.findFirst({
+      where: { id: installmentId, studentId },
+      include: { student: true },
+    });
 
-  const cfg = await getRazorpayConfig();
+    if (!installment) {
+      throw new AppError(404, 'NOT_FOUND', 'Installment not found.');
+    }
+    if (installment.paidAt) {
+      throw new AppError(409, 'ALREADY_PAID', 'This installment is already paid.');
+    }
 
-  // Reuse existing open order
-  const existingOrder = await prisma.paymentOrder.findFirst({
-    where: { installmentId, studentId, status: 'CREATED' },
-    orderBy: { createdAt: 'desc' },
-  });
+    // Validate amount BEFORE calling Razorpay
+    if (
+      typeof installment.amountPaise !== 'number' ||
+      !Number.isInteger(installment.amountPaise)
+    ) {
+      throw new AppError(
+        422,
+        'VALIDATION_ERROR',
+        'Installment amount must be an integer number of paise.'
+      );
+    }
+    if (installment.amountPaise < 100) {
+      throw new AppError(
+        422,
+        'VALIDATION_ERROR',
+        'Installment amount must be at least INR 1.00 (100 paise).'
+      );
+    }
 
-  if (existingOrder) {
+    const cfg = await getRazorpayConfig();
+
+    // --- Reuse existing open order ---
+    const existingOrder = await prisma.paymentOrder.findFirst({
+      where: { installmentId, studentId, status: 'CREATED' },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (existingOrder) {
+      return {
+        orderId: existingOrder.razorpayOrderId,
+        installmentId: installment.id,
+        amountPaise: existingOrder.amountPaise,
+        currency: 'INR',
+        keyId: cfg.keyId,
+        description: installment.title,
+        prefill: {
+          name: installment.student.name,
+          email: installment.student.email ?? '',
+          contact: installment.student.mobile,
+        },
+      };
+    }
+
+    // --- Create Razorpay order ---
+    let razorpayOrderId: string;
+
+    if (cfg.isMock) {
+      razorpayOrderId = `order_mock_${Date.now()}_${installment.id.slice(-4)}`;
+    } else {
+      try {
+        const rzp = createRazorpayClient(cfg);
+        const created = await rzp.orders.create({
+          amount: installment.amountPaise,
+          currency: 'INR',
+          receipt: `ins_${installment.id}`,
+          notes: {
+            studentId: installment.studentId,
+            installmentId: installment.id,
+          },
+        });
+        razorpayOrderId = created.id;
+      } catch (error) {
+        // Surface Razorpay failures instead of swallowing them
+        throw new AppError(
+          502,
+          'PAYMENT_GATEWAY_ERROR',
+          error instanceof Error
+            ? `Failed to create Razorpay order: ${error.message}`
+            : 'Failed to create Razorpay order.'
+        );
+      }
+    }
+
+    // --- Persist the order ---
+    await prisma.paymentOrder.create({
+      data: {
+        installmentId: installment.id,
+        studentId,
+        razorpayOrderId,
+        amountPaise: installment.amountPaise,
+        currency: 'INR',
+        status: 'CREATED',
+        isMock: cfg.isMock,
+      },
+    });
+
     return {
-      orderId: existingOrder.razorpayOrderId,
+      orderId: razorpayOrderId,
       installmentId: installment.id,
-      amountPaise: existingOrder.amountPaise,
+      amountPaise: installment.amountPaise,
       currency: 'INR',
       keyId: cfg.keyId,
       description: installment.title,
@@ -803,50 +887,19 @@ export async function createFeeOrder(studentId: string, installmentId: string) {
         contact: installment.student.mobile,
       },
     };
+  } catch (err) {
+    // Preserve intentional AppErrors
+    if (err instanceof AppError) throw err;
+
+    // Wrap anything unexpected
+    throw new AppError(
+      500,
+      'INTERNAL_ERROR',
+      err instanceof Error
+        ? err.message
+        : 'Unexpected error while creating fee order.'
+    );
   }
-
-  let razorpayOrderId: string;
-  if (cfg.isMock) {
-    razorpayOrderId = `order_mock_${Date.now()}_${installment.id.slice(-4)}`;
-  } else {
-    const rzp = createRazorpayClient(cfg);
-    const created = await rzp.orders.create({
-      amount: installment.amountPaise,
-      currency: 'INR',
-      receipt: `ins_${installment.id}`,
-      notes: {
-        studentId: installment.studentId,
-        installmentId: installment.id,
-      },
-    });
-    razorpayOrderId = created.id;
-  }
-
-  await prisma.paymentOrder.create({
-    data: {
-      installmentId: installment.id,
-      studentId,
-      razorpayOrderId,
-      amountPaise: installment.amountPaise,
-      currency: 'INR',
-      status: 'CREATED',
-      isMock: cfg.isMock,
-    },
-  });
-
-  return {
-    orderId: razorpayOrderId,
-    installmentId: installment.id,
-    amountPaise: installment.amountPaise,
-    currency: 'INR',
-    keyId: cfg.keyId,
-    description: installment.title,
-    prefill: {
-      name: installment.student.name,
-      email: installment.student.email ?? '',
-      contact: installment.student.mobile,
-    },
-  };
 }
 
 export async function settleInstallmentPayment(params: {

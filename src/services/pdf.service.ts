@@ -2,7 +2,6 @@ import PDFDocument from 'pdfkit';
 import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { Lang, receiptLabels } from '../utils/i18n.js';
-import { formatIstIso } from '../utils/time.js';
 
 export interface ReceiptPdfInput {
   number: string;
@@ -16,7 +15,21 @@ export interface ReceiptPdfInput {
   paymentId: string;
 }
 
-export async function generateReceiptPdfBuffer(input: ReceiptPdfInput, lang: Lang = 'en'): Promise<Buffer> {
+function formatReadableIst(date: Date): string {
+  return (
+    new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(date) + ' IST'
+  );
+}
+
+export async function generateReceiptPdfBuffer(input: ReceiptPdfInput, _lang: Lang = 'en'): Promise<Buffer> {
   const settings = await prisma.systemSettings.findUnique({ where: { id: 'default' } });
   const instituteName = settings?.instituteName || env.INSTITUTE_NAME;
   const instituteAddress = settings?.instituteAddress || env.INSTITUTE_ADDRESS;
@@ -24,7 +37,7 @@ export async function generateReceiptPdfBuffer(input: ReceiptPdfInput, lang: Lan
   const instituteEmail = settings?.instituteEmail || env.INSTITUTE_EMAIL;
   const instituteGstin = settings?.instituteGstin || env.INSTITUTE_GSTIN;
   const primaryColor = settings?.primaryBrandColor || '#2563EB';
-  const labels = receiptLabels[lang] ?? receiptLabels.en;
+  const labels = receiptLabels.en;
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 50 });
@@ -56,7 +69,7 @@ export async function generateReceiptPdfBuffer(input: ReceiptPdfInput, lang: Lan
 
     const rows: [string, string][] = [
       [labels.receiptNo, input.number],
-      [labels.date, formatIstIso(input.paidAt)],
+      [labels.date, formatReadableIst(input.paidAt)],
       [labels.studentName, input.studentName],
       [labels.rollNo, input.rollNo],
       [labels.batch, input.batchName],
